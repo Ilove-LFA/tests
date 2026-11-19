@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="時計">
+<title>時計</title>
+<style>
+:root{--bg:#f4f1ea;--fg:#1c1b19;--sub:#6b665c;--accent:#c4552d;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14130f;--fg:#f1ede3;--sub:#a29c8e;--accent:#e8814f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14130f;--fg:#f1ede3;--sub:#a29c8e;--accent:#e8814f;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;-webkit-user-select:none;user-select:none}
+#date{font-size:clamp(16px,4.5vw,28px);color:var(--sub);letter-spacing:.08em}
+#time{font-size:clamp(64px,22vw,200px);font-weight:200;font-variant-numeric:tabular-nums;line-height:1.1;margin:.1em 0}
+#sec{color:var(--accent)}
+button{margin-top:2.2em;background:none;border:1px solid var(--sub);color:var(--sub);border-radius:999px;padding:.55em 1.3em;font:inherit;font-size:14px}
+
+#wx{margin-top:1.6em;color:var(--fg)}
+#now{font-size:clamp(18px,5vw,30px)}
+#days{display:flex;gap:14px;justify-content:center;margin-top:1em;font-size:clamp(12px,3.4vw,16px);color:var(--sub)}
+.d{padding:.5em .8em;border:1px solid color-mix(in srgb,var(--sub) 35%,transparent);border-radius:12px;min-width:4.2em}
+.d b{display:block;color:var(--fg);font-weight:500}
+#place{font-size:12px;color:var(--sub);margin-top:.6em}
+</style>
+</head>
+<body>
+<div id="date"></div>
+<div id="time"></div>
+<div id="wx"><div id="now">天気を取得中…</div><div id="days"></div><div id="place"></div></div>
+<button id="fmt" type="button">24時間 / 12時間</button>
+<script>
+var h24=true;
+try{h24=localStorage.getItem("h24")!=="0"}catch(e){}
+var wd=["日","月","火","水","木","金","土"];
+function p(n){return n<10?"0"+n:""+n}
+function tick(){
+  var d=new Date(),h=d.getHours(),suf="";
+  if(!h24){suf=h<12?"午前 ":"午後 ";h=h%12||12}
+  document.getElementById("date").textContent=d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日（"+wd[d.getDay()]+"）";
+  document.getElementById("time").innerHTML=(suf?'<span style="font-size:.3em">'+suf+'</span>':"")+p(h)+":"+p(d.getMinutes())+'<span id="sec">:'+p(d.getSeconds())+"</span>";
+}
+document.getElementById("fmt").onclick=function(){h24=!h24;try{localStorage.setItem("h24",h24?"1":"0")}catch(e){}tick()};
+tick();setInterval(tick,1000);
+var WC={0:"快晴",1:"晴れ",2:"晴れ時々くもり",3:"くもり",45:"霧",48:"霧",51:"小雨",53:"小雨",55:"雨",56:"凍雨",57:"凍雨",61:"雨",63:"雨",65:"強い雨",66:"凍雨",67:"凍雨",71:"雪",73:"雪",75:"大雪",77:"雪",80:"にわか雨",81:"にわか雨",82:"激しい雨",85:"にわか雪",86:"にわか雪",95:"雷雨",96:"雷雨",99:"雷雨"};
+function wname(c){return WC[c]||"—"}
+function showWx(lat,lon,label){
+  var u="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4";
+  fetch(u).then(function(r){return r.json()}).then(function(j){
+    var c=j.current,d=j.daily;
+    document.getElementById("now").textContent=wname(c.weather_code)+" "+Math.round(c.temperature_2m)+"°C";
+    var h="";
+    for(var i=0;i<d.time.length;i++){
+      var dt=new Date(d.time[i]+"T00:00:00");
+      h+='<div class="d"><b>'+(i===0?"今日":(dt.getMonth()+1)+"/"+dt.getDate())+"</b>"+wname(d.weather_code[i])+"<br>"+Math.round(d.temperature_2m_max[i])+"° / "+Math.round(d.temperature_2m_min[i])+"°<br>☂ "+d.precipitation_probability_max[i]+"%</div>";
+    }
+    document.getElementById("days").innerHTML=h;
+    document.getElementById("place").textContent=label;
+  }).catch(function(){document.getElementById("now").textContent="天気を取得できませんでした"});
+}
+function loadWx(){
+  var fb=function(){showWx(35.68,139.76,"位置情報が使えないため東京の天気")};
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(function(p){showWx(p.coords.latitude.toFixed(2),p.coords.longitude.toFixed(2),"現在地の天気")},fb,{timeout:8000});
+  }else fb();
+}
+loadWx();setInterval(loadWx,30*60*1000);
+
+</script>
+</body>
+</html>
